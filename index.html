@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Concerts</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0f1a; --card: #161828; --card2: #1c1f35; --border: #252840;
+    --purple: #7b6ef6; --purple-dim: #3d3670;
+    --green: #3ecf8e; --green-dim: #163d2a;
+    --amber: #f5a623; --amber-dim: #3a2a0a;
+    --teal: #38bdf8; --teal-dim: #0c2a3a;
+    --red: #f56060; --text: #e8eaf0; --muted: #7a7f9a; --muted2: #4a4f6a;
+  }
+
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 0 0 80px; }
+  .app { width: 100%; max-width: 480px; position: relative; }
+
+  .screen { position: absolute; inset: 0; min-height: 100vh; background: var(--bg); transition: transform 0.3s ease; overflow-y: auto; }
+  .screen.hidden { transform: translateX(100%); pointer-events: none; }
+  .screen.active { transform: translateX(0); }
+
+  /* HEADER */
+  .page-header { padding: 48px 20px 20px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: flex-end; }
+  .page-header-text h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+  .page-header-text .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .settings-btn { background: none; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; color: var(--muted); font-size: 18px; cursor: pointer; transition: border-color 0.15s, color 0.15s; flex-shrink: 0; }
+  .settings-btn:hover { border-color: var(--purple); color: var(--purple); }
+
+  /* STATS */
+  .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 16px 20px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .stat-card { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 10px; }
+  .stat-label { font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+  .stat-value { font-size: 22px; font-weight: 800; margin: 4px 0 2px; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.purple { color: var(--purple); }
+  .stat-sub { font-size: 10px; color: var(--muted); }
+
+  .section-label { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); padding: 20px 20px 8px; }
+
+  /* CONCERT CARD */
+  .concert-card { margin: 0 20px 10px; background: var(--card2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; cursor: pointer; display: grid; grid-template-columns: 52px 1fr; gap: 12px; position: relative; overflow: hidden; transition: border-color 0.15s, transform 0.1s; }
+  .concert-card:active { transform: scale(0.98); }
+  .concert-card:hover { border-color: var(--purple-dim); }
+  .concert-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 14px 0 0 14px; }
+  .concert-card.confirmed::before { background: var(--purple); }
+  .concert-card.pending::before { background: var(--amber); }
+  .concert-card.past::before { background: var(--muted2); }
+  .date-col { text-align: center; padding-top: 2px; }
+  .date-month { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+  .concert-card.confirmed .date-month { color: var(--purple); }
+  .concert-card.pending .date-month { color: var(--amber); }
+  .concert-card.past .date-month { color: var(--muted); }
+  .date-day { font-size: 26px; font-weight: 800; line-height: 1.1; }
+  .info-col { min-width: 0; }
+  .concert-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .concert-name { font-size: 16px; font-weight: 700; line-height: 1.2; }
+  .concert-fee { font-size: 14px; font-weight: 700; color: var(--green); white-space: nowrap; }
+  .concert-fee.net { color: var(--muted); font-size: 12px; }
+  .concert-meta { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+  .concert-ensemble { font-size: 13px; color: var(--muted); }
+  .concert-venue { font-size: 12px; color: var(--muted); }
+  .concert-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  .instruments { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+  .instrument-tag { font-size: 11px; color: var(--muted); }
+  .status-badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+  .badge-confirmed { background: var(--green-dim); color: var(--green); }
+  .badge-pending { background: var(--amber-dim); color: var(--amber); }
+
+  /* FAB */
+  .fab { position: fixed; bottom: 24px; right: calc(50% - 220px); width: 52px; height: 52px; background: var(--purple); border-radius: 50%; border: none; cursor: pointer; font-size: 26px; color: white; box-shadow: 0 4px 20px rgba(123,110,246,0.5); display: flex; align-items: center; justify-content: center; transition: transform 0.15s, box-shadow 0.15s; }
+  .fab:hover { transform: scale(1.08); }
+  .fab:active { transform: scale(0.95); }
+
+  /* DETAIL */
+  .detail-header { padding: 48px 20px 20px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .back-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--purple); font-size: 14px; font-weight: 600; cursor: pointer; background: none; border: none; margin-bottom: 10px; }
+  .back-btn:hover { opacity: 0.8; }
+  .detail-title { font-size: 24px; font-weight: 800; }
+  .detail-status { margin-top: 8px; }
+  .detail-body { padding: 16px 20px; }
+
+  .info-card { background: var(--card2); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 14px; }
+  .info-row { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .info-row:last-child { border-bottom: none; }
+  .info-icon { font-size: 18px; flex-shrink: 0; margin-top: 2px; }
+  .info-label-sm { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin-bottom: 2px; }
+  .info-value { font-size: 15px; font-weight: 600; }
+
+  .section-card { background: var(--card2); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .section-card-title { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+
+  .schedule-list { display: flex; flex-direction: column; gap: 8px; }
+  .schedule-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+  .schedule-item.rehearsal { border-left: 3px solid var(--teal); }
+  .schedule-item.performance { border-left: 3px solid var(--purple); }
+  .schedule-date { text-align: center; min-width: 38px; }
+  .schedule-date-month { font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+  .schedule-item.rehearsal .schedule-date-month { color: var(--teal); }
+  .schedule-item.performance .schedule-date-month { color: var(--purple); }
+  .schedule-date-day { font-size: 20px; font-weight: 800; line-height: 1.1; }
+  .schedule-type { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 2px; }
+  .schedule-item.rehearsal .schedule-type { color: var(--teal); }
+  .schedule-item.performance .schedule-type { color: var(--purple); }
+  .schedule-time { font-size: 14px; font-weight: 600; }
+  .schedule-location { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .program-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .program-list li { font-size: 14px; padding-left: 20px; position: relative; line-height: 1.4; }
+  .program-list li::before { content: attr(data-n) '.'; position: absolute; left: 0; color: var(--muted); font-size: 13px; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag { background: var(--purple-dim); color: var(--purple); font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 20px; }
+
+  .fin-fee-row { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+  .fin-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .fin-amount { font-size: 22px; font-weight: 800; color: var(--green); }
+  .expense-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .expense-line { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .expense-desc { font-size: 14px; color: var(--text); flex: 1; }
+  .expense-amt { font-size: 14px; font-weight: 700; color: var(--red); white-space: nowrap; }
+  .fin-net { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-top: 4px; }
+  .fin-net-value { font-size: 28px; font-weight: 800; color: var(--green); }
+
+  /* MODAL */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: flex-end; justify-content: center; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal { background: var(--card); border: 1px solid var(--border); border-radius: 20px 20px 0 0; padding: 24px 20px 48px; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; transform: translateY(100%); transition: transform 0.3s ease; }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal-handle { width: 40px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 20px; }
+  .modal h2 { font-size: 20px; font-weight: 700; margin-bottom: 20px; }
+
+  .form-group { margin-bottom: 14px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; display: block; margin-bottom: 6px; }
+  .form-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .form-label-row .form-label { margin-bottom: 0; }
+  .form-input, .form-select, .form-textarea { width: 100%; background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; color: var(--text); font-size: 15px; font-family: inherit; outline: none; transition: border-color 0.15s; }
+  .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--purple); }
+  .form-select { appearance: none; cursor: pointer; }
+  .form-textarea { resize: vertical; min-height: 80px; }
+
+  .schedule-rows { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+  .schedule-form-row { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .schedule-form-row.is-rehearsal { border-left: 3px solid var(--teal); }
+  .schedule-form-row.is-performance { border-left: 3px solid var(--purple); }
+  .schedule-form-top { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: start; }
+  .schedule-form-top .form-input { padding: 9px 10px; font-size: 13px; }
+  .del-row-btn { width: 36px; height: 38px; background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--red); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.15s; }
+  .del-row-btn:hover { background: rgba(245,96,96,0.1); }
+
+  .expense-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .expense-row { display: grid; grid-template-columns: 1fr 100px 32px; gap: 6px; align-items: center; }
+  .expense-row .form-input { padding: 10px 12px; }
+
+  .add-row-btn { display: flex; align-items: center; gap: 6px; justify-content: center; width: 100%; background: none; border: 1.5px dashed var(--border); border-radius: 10px; padding: 10px; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  .add-row-btn.purple { color: var(--purple); }
+  .add-row-btn.purple:hover { border-color: var(--purple); background: var(--purple-dim); }
+  .add-row-btn.teal { color: var(--teal); }
+  .add-row-btn.teal:hover { border-color: var(--teal); background: var(--teal-dim); }
+
+  .btn-primary { width: 100%; background: var(--purple); color: white; border: none; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px; transition: opacity 0.15s; }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:active { opacity: 0.8; }
+
+  /* SCAN PROGRAM BUTTON */
+  .scan-program-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--card2); border: 1px solid var(--purple-dim);
+    border-radius: 8px; padding: 5px 10px;
+    color: var(--purple); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s; white-space: nowrap;
+  }
+  .scan-program-btn:hover { background: var(--purple-dim); border-color: var(--purple); }
+  .scan-program-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .scan-program-btn .spinner { width: 12px; height: 12px; border: 2px solid var(--purple-dim); border-top-color: var(--purple); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* AI KEY NOTICE */
+  .api-key-notice { background: var(--amber-dim); border: 1px solid var(--amber); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--amber); margin-bottom: 8px; }
+  .api-key-notice a { color: var(--amber); font-weight: 700; cursor: pointer; text-decoration: underline; }
+
+  /* SETTINGS MODAL */
+  .settings-info { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+  .settings-info a { color: var(--purple); }
+  .api-key-field { position: relative; }
+  .api-key-field .form-input { padding-right: 44px; font-family: monospace; font-size: 13px; letter-spacing: 0.5px; }
+  .toggle-key-btn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  .key-saved-badge { display: inline-flex; align-items: center; gap: 5px; background: var(--green-dim); border: 1px solid var(--green); color: var(--green); border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 600; margin-top: 8px; }
+
+  /* RECEIPT */
+  .receipt-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; background: var(--card2); border: 1.5px dashed var(--border); border-radius: 10px; padding: 12px 14px; color: var(--purple); font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  .receipt-btn:hover { border-color: var(--purple); background: var(--purple-dim); }
+  .receipt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .receipt-thumb { aspect-ratio: 3/4; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); cursor: pointer; position: relative; background: var(--card); }
+  .receipt-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .receipt-thumb .del-receipt { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.7); border: none; border-radius: 50%; width: 22px; height: 22px; color: white; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .receipt-lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .receipt-lightbox.open { opacity: 1; pointer-events: all; }
+  .receipt-lightbox img { max-width: 95vw; max-height: 90vh; border-radius: 10px; }
+  .receipt-lightbox-close { position: absolute; top: 20px; right: 20px; background: rgba(255,255,255,0.15); border: none; border-radius: 50%; width: 36px; height: 36px; color: white; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+  .form-divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
+  .empty .emoji { font-size: 48px; margin-bottom: 12px; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- LIST SCREEN -->
+  <div class="screen active" id="screen-list">
+    <div class="page-header">
+      <div class="page-header-text">
+        <h1>My Concerts</h1>
+        <div class="subtitle" id="season-subtitle"></div>
+      </div>
+      <button class="settings-btn" onclick="openSettings()" title="Settings">⚙️</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Concerts</div>
+        <div class="stat-value" id="stat-concerts">0</div>
+        <div class="stat-sub">this year</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Net Income</div>
+        <div class="stat-value green" id="stat-income">A$0</div>
+        <div class="stat-sub">after expenses</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Upcoming</div>
+        <div class="stat-value purple" id="stat-upcoming">0</div>
+        <div class="stat-sub">concerts</div>
+      </div>
+    </div>
+    <div id="list-container"></div>
+    <button class="fab" onclick="openAddModal()">+</button>
+  </div>
+
+  <!-- DETAIL SCREEN -->
+  <div class="screen hidden" id="screen-detail">
+    <div class="detail-header">
+      <button class="back-btn" onclick="goBack()">← Back</button>
+      <div class="detail-title" id="d-title"></div>
+      <div class="detail-status" id="d-status"></div>
+    </div>
+    <div class="detail-body" id="d-body"></div>
+  </div>
+
+</div>
+
+<!-- ADD CONCERT MODAL -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalIfOverlay(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>Add Concert</h2>
+    <div class="form-group">
+      <label class="form-label">Concert / Event Name</label>
+      <input class="form-input" id="f-name" type="text" placeholder="e.g. Berlin Philharmoniker" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Ensemble / Group</label>
+      <input class="form-input" id="f-ensemble" type="text" placeholder="e.g. Orchester Berlin" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Status</label>
+      <select class="form-select" id="f-status">
+        <option value="confirmed">Confirmed</option>
+        <option value="pending">Pending</option>
+        <option value="past">Past / Completed</option>
+      </select>
+    </div>
+    <hr class="form-divider" />
+    <div class="form-group">
+      <label class="form-label" style="color:var(--purple)">🎭 Performances</label>
+      <div class="schedule-rows" id="f-performance-rows"></div>
+      <button type="button" class="add-row-btn purple" onclick="addScheduleRow('f-performance-rows','performance')">+ Add Performance</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label" style="color:var(--teal)">🎼 Rehearsals</label>
+      <div class="schedule-rows" id="f-rehearsal-rows"></div>
+      <button type="button" class="add-row-btn teal" onclick="addScheduleRow('f-rehearsal-rows','rehearsal')">+ Add Rehearsal</button>
+    </div>
+    <hr class="form-divider" />
+    <div class="form-group">
+      <label class="form-label">Fee (A$)</label>
+      <input class="form-input" id="f-fee" type="number" placeholder="0" min="0" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Expenses</label>
+      <div class="expense-rows" id="f-expense-rows"></div>
+      <button type="button" class="add-row-btn purple" onclick="addExpenseRow('f-expense-rows')">+ Add Expense</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Receipts</label>
+      <button type="button" class="receipt-btn" onclick="document.getElementById('f-receipt-input').click()">📷 Scan or Upload Receipt</button>
+      <input type="file" id="f-receipt-input" accept="image/*" capture="environment" style="display:none" multiple onchange="handleReceiptFiles(event,'f-receipt-preview')" />
+      <div class="receipt-grid" id="f-receipt-preview"></div>
+    </div>
+    <hr class="form-divider" />
+    <div class="form-group">
+      <label class="form-label">Instruments Required (comma-separated)</label>
+      <input class="form-input" id="f-instruments" type="text" placeholder="e.g. Snare Drum, Marimba, Crotales" />
+    </div>
+    <div class="form-group">
+      <div class="form-label-row">
+        <label class="form-label">Program</label>
+        <button type="button" class="scan-program-btn" id="f-scan-btn" onclick="triggerProgramScan('f-scan-input','f-program','f-scan-btn')">
+          📷 Scan Program
+        </button>
+        <input type="file" id="f-scan-input" accept="image/*" style="display:none" onchange="handleProgramScan(event,'f-program','f-scan-btn')" />
+      </div>
+      <div id="f-scan-notice"></div>
+      <textarea class="form-textarea" id="f-program" placeholder="Bartók – Music for Strings, Percussion & Celesta&#10;Reich – Drumming (excerpts)"></textarea>
+    </div>
+    <button class="btn-primary" onclick="addConcert()">Add Concert</button>
+  </div>
+</div>
+
+<!-- EDIT CONCERT MODAL -->
+<div class="modal-overlay" id="edit-modal-overlay" onclick="closeEditModalIfOverlay(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>Edit Concert</h2>
+    <div class="form-group">
+      <label class="form-label">Concert / Event Name</label>
+      <input class="form-input" id="e-name" type="text" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Ensemble / Group</label>
+      <input class="form-input" id="e-ensemble" type="text" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Status</label>
+      <select class="form-select" id="e-status">
+        <option value="confirmed">Confirmed</option>
+        <option value="pending">Pending</option>
+        <option value="past">Past / Completed</option>
+      </select>
+    </div>
+    <hr class="form-divider" />
+    <div class="form-group">
+      <label class="form-label" style="color:var(--purple)">🎭 Performances</label>
+      <div class="schedule-rows" id="e-performance-rows"></div>
+      <button type="button" class="add-row-btn purple" onclick="addScheduleRow('e-performance-rows','performance')">+ Add Performance</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label" style="color:var(--teal)">🎼 Rehearsals</label>
+      <div class="schedule-rows" id="e-rehearsal-rows"></div>
+      <button type="button" class="add-row-btn teal" onclick="addScheduleRow('e-rehearsal-rows','rehearsal')">+ Add Rehearsal</button>
+    </div>
+    <hr class="form-divider" />
+    <div class="form-group">
+      <label class="form-label">Fee (A$)</label>
+      <input class="form-input" id="e-fee" type="number" min="0" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Expenses</label>
+      <div class="expense-rows" id="e-expense-rows"></div>
+      <button type="button" class="add-row-btn purple" onclick="addExpenseRow('e-expense-rows')">+ Add Expense</button>
+    </div>
+    <hr class="form-divider" />
+    <div class="form-group">
+      <label class="form-label">Instruments Required (comma-separated)</label>
+      <input class="form-input" id="e-instruments" type="text" />
+    </div>
+    <div class="form-group">
+      <div class="form-label-row">
+        <label class="form-label">Program</label>
+        <button type="button" class="scan-program-btn" id="e-scan-btn" onclick="triggerProgramScan('e-scan-input','e-program','e-scan-btn')">
+          📷 Scan Program
+        </button>
+        <input type="file" id="e-scan-input" accept="image/*" style="display:none" onchange="handleProgramScan(event,'e-program','e-scan-btn')" />
+      </div>
+      <div id="e-scan-notice"></div>
+      <textarea class="form-textarea" id="e-program"></textarea>
+    </div>
+    <button class="btn-primary" onclick="saveEdit()">Save Changes</button>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay" id="settings-overlay" onclick="closeSettingsIfOverlay(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>⚙️ Settings</h2>
+    <p class="settings-info">
+      To enable <strong>Scan Program</strong> (AI-powered), enter your Anthropic API key below.
+      Get one free at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>.
+      Your key is stored only on this device and never sent anywhere except Anthropic's API.
+    </p>
+    <div class="form-group">
+      <label class="form-label">Anthropic API Key</label>
+      <div class="api-key-field">
+        <input class="form-input" id="settings-api-key" type="password" placeholder="sk-ant-..." />
+        <button class="toggle-key-btn" onclick="toggleKeyVisibility()" title="Show/hide">👁</button>
+      </div>
+      <div id="key-saved-indicator"></div>
+    </div>
+    <button class="btn-primary" onclick="saveApiKey()">Save Key</button>
+    <button class="btn-primary" style="background:transparent;border:1px solid var(--border);color:var(--muted);margin-top:6px;" onclick="closeSettings()">Close</button>
+  </div>
+</div>
+
+<!-- RECEIPT LIGHTBOX -->
+<div class="receipt-lightbox" id="receipt-lightbox" onclick="closeLightbox()">
+  <button class="receipt-lightbox-close" onclick="closeLightbox()">✕</button>
+  <img id="lightbox-img" src="" alt="Receipt" />
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────
+const INSTRUMENT_ICONS = {
+  'snare':'🥁','marimba':'🎵','vibraphone':'🎶','xylophone':'🎶',
+  'timpani':'🥁','bass drum':'🥁','glockenspiel':'🔔','bells':'🔔',
+  'crotales':'🥁','tam-tam':'🥁','cymbals':'🥁','piano':'🎹',
+  'guitar':'🎸','violin':'🎻','default':'🎵'
+};
+function getInstrumentIcon(n) {
+  const k = n.toLowerCase();
+  for (const [key,v] of Object.entries(INSTRUMENT_ICONS)) if (k.includes(key)) return v;
+  return INSTRUMENT_ICONS.default;
+}
+
+let concerts = [
+  {
+    id:1, name:'Berlin Philharmoniker', ensemble:'Orchester Berlin',
+    status:'confirmed', fee:850, expenses:[],
+    performances:[{date:'2025-05-18', time:'20:00', location:'Berliner Philharmonie, Berlin'}],
+    rehearsals:[{date:'2025-05-16', time:'10:00', location:'Berliner Philharmonie, Berlin'},{date:'2025-05-17', time:'14:00', location:'Berliner Philharmonie, Berlin'}],
+    instruments:['Snare Drum','Marimba','Vibraphone','Glockenspiel','Tam-tam','Crotales'],
+    program:['Bartók – Music for Strings, Percussion & Celesta','Reich – Drumming (excerpts)','Messiaen – Quartet for the End of Time','Xenakis – Rebonds B (solo percussion)'],
+    receipts:[]
+  },
+  {
+    id:2, name:'Chamber Gala Night', ensemble:'Ensemble Moderne',
+    status:'pending', fee:1200, expenses:[],
+    performances:[{date:'2025-06-03', time:'19:30', location:'Elbphilharmonie, Hamburg'}],
+    rehearsals:[],
+    instruments:['Timpani','Vibraphone','Glockenspiel'],
+    program:[], receipts:[]
+  },
+  {
+    id:3, name:'Spring Percussion Festival', ensemble:'Solo + Quartet Ensemble',
+    status:'past', fee:650,
+    expenses:[{description:'Travel',amount:150},{description:'Accommodation',amount:80}],
+    performances:[{date:'2025-04-12', time:'15:00', location:'Vienna Konzerthaus, Vienna'}],
+    rehearsals:[{date:'2025-04-11', time:'11:00', location:'Vienna Konzerthaus, Vienna'}],
+    instruments:['Snare Drum','Xylophone','Bass Drum'],
+    program:['Xenakis – Psappha','Reich – Drumming Part I','Scelsi – Aitsi'],
+    receipts:[]
+  }
+];
+
+let nextId = 4, currentConcertId = null, pendingReceipts = [];
+
+// ── HELPERS ───────────────────────────────────────────────────
+function totalExpenses(c) { return (c.expenses||[]).reduce((s,e)=>s+(e.amount||0),0); }
+function fmt(n) { return 'A$'+Math.abs(n).toLocaleString('en-AU',{minimumFractionDigits:0}); }
+function parseDate(s) { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
+function nextEventDate(c) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const future = [...(c.performances||[]),...(c.rehearsals||[])].filter(e=>e.date&&parseDate(e.date)>=today).sort((a,b)=>parseDate(a.date)-parseDate(b.date));
+  if (future.length) return future[0].date;
+  const all = [...(c.performances||[]),...(c.rehearsals||[])].map(e=>e.date).filter(Boolean).sort();
+  return all[all.length-1]||'1970-01-01';
+}
+function isPast(c) {
+  if (c.status==='past') return true;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const perf = (c.performances||[]).map(e=>e.date).filter(Boolean);
+  return perf.length > 0 && perf.every(d=>parseDate(d)<today);
+}
+function getMonthAbbr(s) { return parseDate(s).toLocaleString('en',{month:'short'}).toUpperCase(); }
+function getDay(s) { return parseDate(s).getDate(); }
+function fmtDate(s) { return parseDate(s).toLocaleString('en',{weekday:'short',month:'long',day:'numeric',year:'numeric'}); }
+function fmtTime(t) { if(!t)return''; const [h,m]=t.split(':').map(Number); return `${h%12||12}:${String(m).padStart(2,'0')} ${h>=12?'PM':'AM'}`; }
+
+// ── SETTINGS / API KEY ────────────────────────────────────────
+function getApiKey() { return localStorage.getItem('anthropic_api_key')||''; }
+function openSettings() {
+  document.getElementById('settings-api-key').value = getApiKey();
+  updateKeySavedIndicator();
+  document.getElementById('settings-overlay').classList.add('open');
+}
+function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
+function closeSettingsIfOverlay(e) { if(e.target===document.getElementById('settings-overlay')) closeSettings(); }
+function toggleKeyVisibility() {
+  const f = document.getElementById('settings-api-key');
+  f.type = f.type==='password'?'text':'password';
+}
+function saveApiKey() {
+  const key = document.getElementById('settings-api-key').value.trim();
+  if (key) localStorage.setItem('anthropic_api_key', key);
+  else localStorage.removeItem('anthropic_api_key');
+  updateKeySavedIndicator();
+  setTimeout(closeSettings, 800);
+}
+function updateKeySavedIndicator() {
+  const el = document.getElementById('key-saved-indicator');
+  el.innerHTML = getApiKey() ? `<div class="key-saved-badge">✓ Key saved</div>` : '';
+}
+
+// ── SCAN PROGRAM ──────────────────────────────────────────────
+function triggerProgramScan(inputId, textareaId, btnId) {
+  if (!getApiKey()) {
+    const noticeId = inputId.startsWith('f') ? 'f-scan-notice' : 'e-scan-notice';
+    document.getElementById(noticeId).innerHTML =
+      `<div class="api-key-notice">No API key set. <a onclick="openSettings()">Add it in Settings ⚙️</a></div>`;
+    return;
+  }
+  document.getElementById(inputId).click();
+}
+
+async function handleProgramScan(event, textareaId, btnId) {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+
+  const noticeId = btnId.startsWith('f') ? 'f-scan-notice' : 'e-scan-notice';
+  const btn = document.getElementById(btnId);
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span> Reading…`;
+  document.getElementById(noticeId).innerHTML = '';
+
+  try {
+    // Convert image to base64
+    const base64 = await new Promise((res, rej) => {
+      const reader = new FileReader();
+      reader.onload = e => res(e.target.result.split(',')[1]);
+      reader.onerror = rej;
+      reader.readAsDataURL(file);
+    });
+
+    const mediaType = file.type || 'image/jpeg';
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': getApiKey(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-allow-browser': 'true',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 1024,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: mediaType, data: base64 }
+            },
+            {
+              type: 'text',
+              text: `This is a photo of a concert program. Extract the list of musical works/pieces being performed.
+
+Return ONLY the pieces as a plain list, one per line, in the format "Composer – Title (any extra detail)".
+- Include movement names or subtitles if clearly shown.
+- If no composer is listed, just use the title.
+- Do not include any intro text, numbering, or explanation — just the lines.
+- If you cannot identify any pieces, return the single word: NONE`
+            }
+          ]
+        }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(()=>({}));
+      throw new Error(err?.error?.message || `API error ${response.status}`);
+    }
+
+    const data = await response.json();
+    const text = data.content?.[0]?.text?.trim() || '';
+
+    if (!text || text === 'NONE') {
+      document.getElementById(noticeId).innerHTML =
+        `<div class="api-key-notice" style="background:var(--card2);border-color:var(--border);color:var(--muted);">No program pieces detected. Try a clearer photo.</div>`;
+    } else {
+      const textarea = document.getElementById(textareaId);
+      const existing = textarea.value.trim();
+      textarea.value = existing ? existing + '\n' + text : text;
+      document.getElementById(noticeId).innerHTML =
+        `<div class="api-key-notice" style="background:var(--green-dim);border-color:var(--green);color:var(--green);">✓ Program extracted — review and edit below.</div>`;
+      setTimeout(()=>{ document.getElementById(noticeId).innerHTML=''; }, 4000);
+    }
+
+  } catch(err) {
+    document.getElementById(noticeId).innerHTML =
+      `<div class="api-key-notice">Error: ${err.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '📷 Scan Program';
+  }
+}
+
+// ── SCHEDULE ROW BUILDER ──────────────────────────────────────
+function addScheduleRow(containerId, type, date='', time='', location='') {
+  const container = document.getElementById(containerId);
+  const row = document.createElement('div');
+  row.className = `schedule-form-row is-${type}`;
+  row.innerHTML = `
+    <div class="schedule-form-top">
+      <input class="form-input" type="date" value="${date}" />
+      <input class="form-input" type="time" value="${time}" />
+      <button type="button" class="del-row-btn" onclick="this.closest('.schedule-form-row').remove()">✕</button>
+    </div>
+    <input class="form-input" type="text" value="${location}" placeholder="Location (e.g. Berliner Philharmonie, Berlin)" />`;
+  container.appendChild(row);
+}
+function readScheduleRows(containerId) {
+  return Array.from(document.querySelectorAll(`#${containerId} .schedule-form-row`)).map(row=>{
+    const inputs = row.querySelectorAll('input');
+    return {date:inputs[0].value, time:inputs[1].value, location:inputs[2].value.trim()};
+  }).filter(e=>e.date);
+}
+
+// ── EXPENSE ROW BUILDER ───────────────────────────────────────
+function addExpenseRow(containerId, desc='', amount='') {
+  const container = document.getElementById(containerId);
+  const row = document.createElement('div');
+  row.className = 'expense-row';
+  row.innerHTML = `
+    <input class="form-input" type="text" placeholder="Description (e.g. Travel)" value="${desc}" />
+    <input class="form-input" type="number" placeholder="A$0" min="0" value="${amount}" />
+    <button type="button" class="del-row-btn" style="width:32px;height:42px;" onclick="this.parentElement.remove()">✕</button>`;
+  container.appendChild(row);
+}
+function readExpenseRows(containerId) {
+  return Array.from(document.querySelectorAll(`#${containerId} .expense-row`)).map(row=>{
+    const inputs = row.querySelectorAll('input');
+    return {description:inputs[0].value.trim(), amount:parseFloat(inputs[1].value)||0};
+  }).filter(e=>e.description||e.amount);
+}
+
+// ── RECEIPT ───────────────────────────────────────────────────
+function handleReceiptFiles(event, previewId) {
+  Array.from(event.target.files).forEach(file=>{
+    const reader = new FileReader();
+    reader.onload = e=>{ pendingReceipts.push(e.target.result); renderReceiptPreview(previewId, pendingReceipts); };
+    reader.readAsDataURL(file);
+  });
+  event.target.value='';
+}
+function renderReceiptPreview(cid, receipts) {
+  const el = document.getElementById(cid);
+  if(!el) return;
+  el.innerHTML = receipts.map((r,i)=>`
+    <div class="receipt-thumb">
+      <img src="${r}" onclick="openLightbox('${r}')" />
+      <button class="del-receipt" onclick="removePendingReceipt(${i},'${cid}')">✕</button>
+    </div>`).join('');
+}
+function removePendingReceipt(idx,cid){ pendingReceipts.splice(idx,1); renderReceiptPreview(cid,pendingReceipts); }
+function openLightbox(src){ document.getElementById('lightbox-img').src=src; document.getElementById('receipt-lightbox').classList.add('open'); }
+function closeLightbox(){ document.getElementById('receipt-lightbox').classList.remove('open'); }
+function addReceiptToDetail(event){
+  const c=concerts.find(x=>x.id===currentConcertId); if(!c)return;
+  Array.from(event.target.files).forEach(file=>{
+    const reader=new FileReader();
+    reader.onload=e=>{ if(!c.receipts)c.receipts=[]; c.receipts.push(e.target.result); renderDetailReceipts(c); };
+    reader.readAsDataURL(file);
+  }); event.target.value='';
+}
+function removeDetailReceipt(idx){ const c=concerts.find(x=>x.id===currentConcertId); if(!c||!c.receipts)return; c.receipts.splice(idx,1); renderDetailReceipts(c); }
+function renderDetailReceipts(c){
+  const el=document.getElementById('detail-receipts'); if(!el)return;
+  el.innerHTML=(c.receipts||[]).map((r,i)=>`
+    <div class="receipt-thumb">
+      <img src="${r}" onclick="openLightbox('${r}')" />
+      <button class="del-receipt" onclick="removeDetailReceipt(${i})">✕</button>
+    </div>`).join('');
+}
+
+// ── RENDER LIST ───────────────────────────────────────────────
+function renderList() {
+  const upcoming = concerts.filter(c=>!isPast(c)).sort((a,b)=>parseDate(nextEventDate(a))-parseDate(nextEventDate(b)));
+  const past = concerts.filter(c=>isPast(c)).sort((a,b)=>parseDate(nextEventDate(b))-parseDate(nextEventDate(a)));
+  const totalNet = concerts.reduce((s,c)=>s+c.fee-totalExpenses(c),0);
+  const year = new Date().getFullYear();
+  document.getElementById('stat-concerts').textContent = concerts.length;
+  document.getElementById('stat-income').textContent = fmt(totalNet);
+  document.getElementById('stat-upcoming').textContent = upcoming.length;
+  document.getElementById('season-subtitle').textContent = `${year} Season • ${concerts.length} concerts`;
+  let html='';
+  if(upcoming.length) html+=`<div class="section-label">Upcoming</div>`+upcoming.map(concertCardHTML).join('');
+  if(past.length) html+=`<div class="section-label">Past</div>`+past.map(concertCardHTML).join('');
+  if(!concerts.length) html=`<div class="empty"><div class="emoji">🎵</div><div>No concerts yet.<br>Tap + to add one.</div></div>`;
+  document.getElementById('list-container').innerHTML=html;
+}
+
+function concertCardHTML(c) {
+  const displayDate = nextEventDate(c);
+  const net = c.fee - totalExpenses(c);
+  const firstPerf = (c.performances||[])[0];
+  const venueStr = firstPerf?.location||'';
+  const rehCount = (c.rehearsals||[]).length, perfCount = (c.performances||[]).length;
+  const metaStr = [rehCount>0?`${rehCount} rehearsal${rehCount>1?'s':''}`:null, perfCount>0?`${perfCount} performance${perfCount>1?'s':''}`:null].filter(Boolean).join(' · ');
+  const feeDisplay = isPast(c)
+    ? `<div><div class="concert-fee">${fmt(c.fee)}</div><div class="concert-fee net">Net: ${fmt(net)}</div></div>`
+    : `<div class="concert-fee">${fmt(c.fee)}</div>`;
+  const badge = c.status==='confirmed'?`<span class="status-badge badge-confirmed">Confirmed</span>`:c.status==='pending'?`<span class="status-badge badge-pending">Pending</span>`:'';
+  const instruments = c.instruments.map(i=>`<span class="instrument-tag">${getInstrumentIcon(i)} ${i}</span>`).join('');
+  return `
+    <div class="concert-card ${isPast(c)?'past':c.status}" onclick="openDetail(${c.id})">
+      <div class="date-col">
+        <div class="date-month">${getMonthAbbr(displayDate)}</div>
+        <div class="date-day">${getDay(displayDate)}</div>
+      </div>
+      <div class="info-col">
+        <div class="concert-top"><div class="concert-name">${c.name}</div>${feeDisplay}</div>
+        <div class="concert-meta">
+          <div class="concert-ensemble">${c.ensemble}</div>
+          ${venueStr?`<div class="concert-venue">📍 ${venueStr}</div>`:''}
+          ${metaStr?`<div class="concert-venue" style="color:var(--muted2)">${metaStr}</div>`:''}
+        </div>
+        <div class="concert-footer"><div class="instruments">${instruments}</div>${badge}</div>
+      </div>
+    </div>`;
+}
+
+// ── DETAIL ────────────────────────────────────────────────────
+function openDetail(id) {
+  const c = concerts.find(x=>x.id===id); if(!c)return;
+  currentConcertId=id;
+  document.getElementById('d-title').textContent=c.name;
+  document.getElementById('d-status').innerHTML=c.status==='confirmed'?`<span class="status-badge badge-confirmed">Confirmed</span>`:c.status==='pending'?`<span class="status-badge badge-pending">Pending</span>`:'';
+  const net=c.fee-totalExpenses(c);
+  const allEvents=[...(c.performances||[]).map(e=>({...e,type:'performance'})),...(c.rehearsals||[]).map(e=>({...e,type:'rehearsal'}))].filter(e=>e.date).sort((a,b)=>parseDate(a.date)-parseDate(b.date));
+  const scheduleHTML=allEvents.length?`<div class="section-card"><div class="section-card-title">Schedule</div><div class="schedule-list">${allEvents.map(e=>`
+    <div class="schedule-item ${e.type}">
+      <div class="schedule-date"><div class="schedule-date-month">${getMonthAbbr(e.date)}</div><div class="schedule-date-day">${getDay(e.date)}</div></div>
+      <div class="schedule-info">
+        <div class="schedule-type">${e.type==='performance'?'🎭 Performance':'🎼 Rehearsal'}</div>
+        <div class="schedule-time">${fmtDate(e.date)}${e.time?' · '+fmtTime(e.time):''}</div>
+        ${e.location?`<div class="schedule-location">📍 ${e.location}</div>`:''}
+      </div>
+    </div>`).join('')}</div></div>`:'';
+  const programHTML=c.program?.length?`<div class="section-card"><div class="section-card-title">Program</div><ol class="program-list">${c.program.map((p,i)=>`<li data-n="${i+1}">${p}</li>`).join('')}</ol></div>`:'';
+  const instrumentsHTML=c.instruments?.length?`<div class="section-card"><div class="section-card-title">Instruments Required</div><div class="tags">${c.instruments.map(i=>`<span class="tag">${i}</span>`).join('')}</div></div>`:'';
+  const expenseLinesHTML=(c.expenses||[]).length?`<div class="expense-list">${(c.expenses||[]).map(e=>`<div class="expense-line"><span class="expense-desc">${e.description||'Expense'}</span><span class="expense-amt">−${fmt(e.amount)}</span></div>`).join('')}</div>`:`<p style="color:var(--muted);font-size:13px;margin-bottom:8px;">No expenses recorded.</p>`;
+  document.getElementById('d-body').innerHTML=`
+    <div class="info-card" style="margin-top:16px;"><div class="info-row"><div class="info-icon">👥</div><div><div class="info-label-sm">Ensemble / Group</div><div class="info-value">${c.ensemble}</div></div></div></div>
+    ${scheduleHTML}${programHTML}${instrumentsHTML}
+    <div class="section-card"><div class="section-card-title">Financials</div>
+      <div class="fin-fee-row"><div class="fin-label">Remuneration</div><div class="fin-amount">${fmt(c.fee)}</div></div>
+      <div style="margin:8px 0 4px;"><div class="fin-label" style="padding-left:2px;margin-bottom:6px;">Expenses</div>${expenseLinesHTML}</div>
+      <div class="fin-net"><div class="fin-label">Net Income</div><div class="fin-net-value">${fmt(net)}</div></div>
+    </div>
+    <div class="section-card"><div class="section-card-title">Receipts</div>
+      <button type="button" class="receipt-btn" onclick="document.getElementById('detail-receipt-input').click()">📷 Scan or Upload Receipt</button>
+      <input type="file" id="detail-receipt-input" accept="image/*" capture="environment" style="display:none" multiple onchange="addReceiptToDetail(event)" />
+      <div class="receipt-grid" id="detail-receipts"></div>
+    </div>
+    <button class="btn-primary" style="margin-top:8px;" onclick="openEditModal(${c.id})">✏️ Edit Concert</button>
+    <button class="btn-primary" style="background:#2a1a1a;color:var(--red);margin-top:8px;" onclick="deleteConcert(${c.id})">Delete Concert</button>`;
+  renderDetailReceipts(c);
+  document.getElementById('screen-list').classList.replace('active','hidden');
+  document.getElementById('screen-detail').classList.replace('hidden','active');
+  document.getElementById('screen-detail').scrollTop=0;
+}
+
+function goBack() { document.getElementById('screen-detail').classList.replace('active','hidden'); document.getElementById('screen-list').classList.replace('hidden','active'); }
+function deleteConcert(id) { if(!confirm('Delete this concert?'))return; concerts=concerts.filter(c=>c.id!==id); goBack(); renderList(); }
+
+// ── ADD MODAL ─────────────────────────────────────────────────
+function openAddModal() {
+  pendingReceipts=[];
+  renderReceiptPreview('f-receipt-preview',[]);
+  document.getElementById('f-performance-rows').innerHTML='';
+  document.getElementById('f-rehearsal-rows').innerHTML='';
+  document.getElementById('f-expense-rows').innerHTML='';
+  document.getElementById('f-scan-notice').innerHTML='';
+  addScheduleRow('f-performance-rows','performance',new Date().toISOString().slice(0,10));
+  document.getElementById('modal-overlay').classList.add('open');
+}
+function closeModal(){ document.getElementById('modal-overlay').classList.remove('open'); }
+function closeModalIfOverlay(e){ if(e.target===document.getElementById('modal-overlay')) closeModal(); }
+function addConcert() {
+  const name=document.getElementById('f-name').value.trim();
+  if(!name){ alert('Please enter a concert name.'); return; }
+  const performances=readScheduleRows('f-performance-rows');
+  if(!performances.length){ alert('Please add at least one performance date.'); return; }
+  concerts.push({
+    id:nextId++, name, ensemble:document.getElementById('f-ensemble').value.trim(),
+    status:document.getElementById('f-status').value, fee:parseFloat(document.getElementById('f-fee').value)||0,
+    expenses:readExpenseRows('f-expense-rows'), performances, rehearsals:readScheduleRows('f-rehearsal-rows'),
+    instruments:document.getElementById('f-instruments').value.split(',').map(s=>s.trim()).filter(Boolean),
+    program:document.getElementById('f-program').value.split('\n').map(s=>s.trim()).filter(Boolean),
+    receipts:[...pendingReceipts]
+  });
+  ['f-name','f-ensemble','f-fee','f-instruments','f-program'].forEach(id=>{ document.getElementById(id).value=''; });
+  document.getElementById('f-status').value='confirmed';
+  document.getElementById('f-performance-rows').innerHTML='';
+  document.getElementById('f-rehearsal-rows').innerHTML='';
+  document.getElementById('f-expense-rows').innerHTML='';
+  pendingReceipts=[]; renderReceiptPreview('f-receipt-preview',[]);
+  closeModal(); renderList();
+}
+
+// ── EDIT MODAL ────────────────────────────────────────────────
+function openEditModal(id) {
+  const c=concerts.find(x=>x.id===id); if(!c)return;
+  document.getElementById('e-name').value=c.name;
+  document.getElementById('e-ensemble').value=c.ensemble;
+  document.getElementById('e-status').value=c.status;
+  document.getElementById('e-fee').value=c.fee;
+  document.getElementById('e-instruments').value=(c.instruments||[]).join(', ');
+  document.getElementById('e-program').value=(c.program||[]).join('\n');
+  document.getElementById('e-performance-rows').innerHTML='';
+  document.getElementById('e-rehearsal-rows').innerHTML='';
+  document.getElementById('e-expense-rows').innerHTML='';
+  document.getElementById('e-scan-notice').innerHTML='';
+  (c.performances||[]).forEach(e=>addScheduleRow('e-performance-rows','performance',e.date,e.time,e.location));
+  (c.rehearsals||[]).forEach(e=>addScheduleRow('e-rehearsal-rows','rehearsal',e.date,e.time,e.location));
+  (c.expenses||[]).forEach(e=>addExpenseRow('e-expense-rows',e.description,e.amount));
+  document.getElementById('edit-modal-overlay').classList.add('open');
+}
+function closeEditModal(){ document.getElementById('edit-modal-overlay').classList.remove('open'); }
+function closeEditModalIfOverlay(e){ if(e.target===document.getElementById('edit-modal-overlay')) closeEditModal(); }
+function saveEdit() {
+  const c=concerts.find(x=>x.id===currentConcertId); if(!c)return;
+  const name=document.getElementById('e-name').value.trim();
+  if(!name){ alert('Name is required.'); return; }
+  const performances=readScheduleRows('e-performance-rows');
+  if(!performances.length){ alert('Please add at least one performance date.'); return; }
+  c.name=name; c.ensemble=document.getElementById('e-ensemble').value.trim();
+  c.status=document.getElementById('e-status').value; c.fee=parseFloat(document.getElementById('e-fee').value)||0;
+  c.performances=performances; c.rehearsals=readScheduleRows('e-rehearsal-rows');
+  c.expenses=readExpenseRows('e-expense-rows');
+  c.instruments=document.getElementById('e-instruments').value.split(',').map(s=>s.trim()).filter(Boolean);
+  c.program=document.getElementById('e-program').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  closeEditModal(); openDetail(c.id); renderList();
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+renderList();
+</script>
+</body>
+</html>
